@@ -12,7 +12,7 @@ catalog:
   "@effect/tsgo": 0.73.7
   "@effect/vitest": 4.1.7
   "@gjermundgaraba/effect-actions": 0.39.0
-  "@types/node": 26.6.6
+  "@types/node": 26.6.11
   effect: 4.1.7
   turbo: 2.11.13
   typescript: 7.0.2
