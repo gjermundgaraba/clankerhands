@@ -7,9 +7,9 @@ catalogMode: prefer
 saveExact: true
 catalog:
   "@ampcode/plugin": 0.0.0-20261127001236-g46bc8e0
-  "@clanker-stuff/oxlint-config": 0.6.0
+  "@clanker-stuff/oxlint-config": 0.6.1
   "@effect/platform-node": 4.1.7
-  "@effect/tsgo": 0.73.7
+  "@effect/tsgo": 0.74.1
   "@effect/vitest": 4.1.7
   "@gjermundgaraba/effect-actions": 0.39.0
   "@types/node": 26.6.11
