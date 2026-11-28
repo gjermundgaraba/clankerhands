@@ -9,7 +9,7 @@ catalog:
   "@ampcode/plugin": 0.0.0-20261122001259-gf675ab0
   "@clanker-stuff/oxlint-config": 0.5.1
   "@effect/platform-node": 4.1.7
-  "@effect/tsgo": 0.73.2
+  "@effect/tsgo": 0.73.7
   "@effect/vitest": 4.1.7
   "@gjermundgaraba/effect-actions": 0.39.0
   "@types/node": 26.6.6
