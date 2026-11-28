@@ -34,5 +34,10 @@ it.effect("refuses a request a web page sends, which carries an Origin", () =>
     );
 
     expect(response.status).toBe(403);
+    expect(yield* response.json).toMatchObject({
+      jsonrpc: "2.0",
+      id: null,
+      error: { code: -32_600 },
+    });
   }).pipe(Effect.provide(served))
 );
