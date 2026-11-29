@@ -6,7 +6,7 @@ packages:
 catalogMode: prefer
 saveExact: true
 catalog:
-  "@ampcode/plugin": 0.0.0-20261127001236-g46bc8e0
+  "@ampcode/plugin": 0.0.0-20261128001300-g926f246
   "@clanker-stuff/oxlint-config": 0.6.1
   "@effect/platform-node": 4.1.7
   "@effect/tsgo": 0.74.1
@@ -19,7 +19,7 @@ catalog:
   ultracite: 8.3.1
   vite: npm:@voidzero-dev/vite-plus-core@8.3.8001
   vite-plus: 1.8.0
-  vitest: 5.1.1
+  vitest: 5.1.2
   xstate: 6.0.0-beta.6
 
 overrides:
