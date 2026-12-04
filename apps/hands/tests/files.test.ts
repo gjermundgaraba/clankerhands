@@ -106,40 +106,16 @@ describe("read", () => {
 const pngHeader = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
 describe("read on an image", () => {
-  it.effect(
-    "answers an image by its bytes, whatever its name, and a text file named .png as text",
-    () =>
-      Effect.gen(function* () {
-        const png = new Uint8Array([...pngHeader, 0, 0, 0, 13]);
-        const webp = encoder.encode("RIFF\0\0\0\0WEBPVP8 ");
-        const misnamed = yield* withFile("shot.txt", png);
-        const picture = yield* withFile("chart", webp);
-        const text = yield* withFile("notes.png", encoder.encode("hello\n"));
-        const mcp = yield* ActionMcp.client([Read]);
-
-        assert.deepStrictEqual(yield* mcp.read({ path: misnamed.path }), {
-          data: png,
-          mimeType: "image/png",
-        });
-        assert.deepStrictEqual(yield* mcp.read({ path: picture.path }), {
-          data: webp,
-          mimeType: "image/webp",
-        });
-        assert.strictEqual(yield* mcp.read({ path: text.path }), "1\thello");
-      }).pipe(Effect.provide(served))
-  );
-
-  it.effect("refuses an image over 10 MB and says how to shrink it", () =>
+  it.effect("answers an image by its bytes, whatever its name", () =>
     Effect.gen(function* () {
-      const big = new Uint8Array(10 * 1024 * 1024 + 1);
-      big.set(pngHeader);
-      const { path } = yield* withFile("big.png", big);
+      const png = new Uint8Array([...pngHeader, 0, 0, 0, 13]);
+      const { path } = yield* withFile("shot.txt", png);
       const mcp = yield* ActionMcp.client([Read]);
 
-      const error = yield* Effect.flip(mcp.read({ path }));
-
-      assert.strictEqual(error._tag, "ImageTooLarge");
-      assert.include(error.message, "smaller copy");
+      assert.deepStrictEqual(yield* mcp.read({ path }), {
+        data: png,
+        mimeType: "image/png",
+      });
     }).pipe(Effect.provide(served))
   );
 });

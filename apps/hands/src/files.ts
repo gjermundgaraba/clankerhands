@@ -26,15 +26,6 @@ export class BinaryFile extends Schema.TaggedError<
   message: Schema.String,
 }) {}
 
-export class ImageTooLarge extends Schema.TaggedError<
-  ImageTooLarge,
-  { readonly brand: unique symbol }
->()("ImageTooLarge", {
-  path: Schema.String,
-  bytes: Schema.Int,
-  message: Schema.String,
-}) {}
-
 export class OffsetPastEnd extends Schema.TaggedError<
   OffsetPastEnd,
   { readonly brand: unique symbol }
@@ -54,8 +45,6 @@ export const FilePath = Schema.String.annotate({
   description:
     "The file's path, absolute or relative to the directory clankerhands runs in.",
 });
-
-const imageLimitBytes = 10 * 1024 * 1024;
 
 const startsWith = (
   bytes: Uint8Array,
@@ -99,7 +88,7 @@ export const Read = Action.make("read", {
     "Read a text file, or see an image. Lines come back numbered, as the line number, a tab, then the line.",
     `A page holds at most ${limits.lines} lines or ${limits.bytes / 1024} KB; when a file is longer, the answer ends with the offset to read next.`,
     "The numbers are not part of the file: leave them out of anything you pass to edit.",
-    `A PNG, JPEG, GIF or WebP image up to ${imageLimitBytes / 1024 / 1024} MB comes back as the image itself, so you can see what it shows.`,
+    "A PNG, JPEG, GIF or WebP image comes back as the image itself, so you can see what it shows.",
   ].join(" "),
   input: {
     path: FilePath,
@@ -115,14 +104,7 @@ export const Read = Action.make("read", {
     }),
   },
   success: Schema.Union([Schema.String, Action.Image]),
-  error: [
-    FileNotFound,
-    NotAFile,
-    BinaryFile,
-    ImageTooLarge,
-    OffsetPastEnd,
-    FileUnavailable,
-  ],
+  error: [FileNotFound, NotAFile, BinaryFile, OffsetPastEnd, FileUnavailable],
   readOnly: true,
   caller: Action.Anyone,
 });
@@ -189,16 +171,6 @@ export const read = Action.implement(
         const mimeType = imageTypeOf(bytes);
 
         if (mimeType !== undefined) {
-          if (bytes.length > imageLimitBytes) {
-            const megabytes = (bytes.length / 1024 / 1024).toFixed(1);
-
-            return yield* new ImageTooLarge({
-              path,
-              bytes: bytes.length,
-              message: `${path} is a ${megabytes} MB image, larger than the ${imageLimitBytes / 1024 / 1024} MB read shows. Make a smaller copy with shell, such as magick '${path}' -resize 2000x2000 /tmp/smaller.png, and read that.`,
-            });
-          }
-
           return { data: bytes, mimeType };
         }
 
