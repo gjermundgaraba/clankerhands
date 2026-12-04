@@ -26,6 +26,15 @@ export class BinaryFile extends Schema.TaggedError<
   message: Schema.String,
 }) {}
 
+export class ImageTooLarge extends Schema.TaggedError<
+  ImageTooLarge,
+  { readonly brand: unique symbol }
+>()("ImageTooLarge", {
+  path: Schema.String,
+  bytes: Schema.Int,
+  message: Schema.String,
+}) {}
+
 export class OffsetPastEnd extends Schema.TaggedError<
   OffsetPastEnd,
   { readonly brand: unique symbol }
@@ -46,11 +55,51 @@ export const FilePath = Schema.String.annotate({
     "The file's path, absolute or relative to the directory clankerhands runs in.",
 });
 
+const imageLimitBytes = 10 * 1024 * 1024;
+
+const startsWith = (
+  bytes: Uint8Array,
+  at: number,
+  signature: readonly number[]
+): boolean => signature.every((byte, index) => bytes[at + index] === byte);
+
+const ascii = (text: string): readonly number[] => [
+  ...new TextEncoder().encode(text),
+];
+
+const imageTypes = [
+  {
+    mimeType: "image/png",
+    matches: (bytes: Uint8Array) =>
+      startsWith(bytes, 0, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+  },
+  {
+    mimeType: "image/jpeg",
+    matches: (bytes: Uint8Array) => startsWith(bytes, 0, [0xff, 0xd8, 0xff]),
+  },
+  {
+    mimeType: "image/gif",
+    matches: (bytes: Uint8Array) =>
+      startsWith(bytes, 0, ascii("GIF87a")) ||
+      startsWith(bytes, 0, ascii("GIF89a")),
+  },
+  {
+    mimeType: "image/webp",
+    matches: (bytes: Uint8Array) =>
+      startsWith(bytes, 0, ascii("RIFF")) &&
+      startsWith(bytes, 8, ascii("WEBP")),
+  },
+];
+
+const imageTypeOf = (bytes: Uint8Array): string | undefined =>
+  imageTypes.find(({ matches }) => matches(bytes))?.mimeType;
+
 export const Read = Action.make("read", {
   description: [
-    "Read a text file. Lines come back numbered, as the line number, a tab, then the line.",
+    "Read a text file, or see an image. Lines come back numbered, as the line number, a tab, then the line.",
     `A page holds at most ${limits.lines} lines or ${limits.bytes / 1024} KB; when a file is longer, the answer ends with the offset to read next.`,
     "The numbers are not part of the file: leave them out of anything you pass to edit.",
+    `A PNG, JPEG, GIF or WebP image up to ${imageLimitBytes / 1024 / 1024} MB comes back as the image itself, so you can see what it shows.`,
   ].join(" "),
   input: {
     path: FilePath,
@@ -65,8 +114,15 @@ export const Read = Action.make("read", {
       description: `How many lines to read at most. Defaults to ${limits.lines}, the most a page holds.`,
     }),
   },
-  success: Schema.String,
-  error: [FileNotFound, NotAFile, BinaryFile, OffsetPastEnd, FileUnavailable],
+  success: Schema.Union([Schema.String, Action.Image]),
+  error: [
+    FileNotFound,
+    NotAFile,
+    BinaryFile,
+    ImageTooLarge,
+    OffsetPastEnd,
+    FileUnavailable,
+  ],
   readOnly: true,
   caller: Action.Anyone,
 });
@@ -130,6 +186,21 @@ export const read = Action.implement(
         }
 
         const bytes = yield* fs.readFile(path);
+        const mimeType = imageTypeOf(bytes);
+
+        if (mimeType !== undefined) {
+          if (bytes.length > imageLimitBytes) {
+            const megabytes = (bytes.length / 1024 / 1024).toFixed(1);
+
+            return yield* new ImageTooLarge({
+              path,
+              bytes: bytes.length,
+              message: `${path} is a ${megabytes} MB image, larger than the ${imageLimitBytes / 1024 / 1024} MB read shows. Make a smaller copy with shell, such as magick '${path}' -resize 2000x2000 /tmp/smaller.png, and read that.`,
+            });
+          }
+
+          return { data: bytes, mimeType };
+        }
 
         if (hasNulInFirst8K(bytes)) {
           return yield* new BinaryFile({
