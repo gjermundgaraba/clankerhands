@@ -1,11 +1,16 @@
 import { assert, describe, it } from "@effect/vitest";
 import * as ActionMcp from "@gjermundgaraba/effect-actions/ActionMcp";
-import { Effect, FileSystem, Path } from "effect";
+import { Effect, FileSystem, Path, Schema } from "effect";
 
 import { Read, Write } from "../src/files.ts";
 import { served } from "./served.ts";
 
 const encoder = new TextEncoder();
+
+const textOf = (answer: typeof Read.success.Type): string =>
+  Schema.is(Schema.String)(answer)
+    ? answer
+    : assert.fail("read answered an image");
 
 const withFile = (name: string, content: Uint8Array) =>
   Effect.gen(function* () {
@@ -46,7 +51,7 @@ describe("read", () => {
       );
 
       const mcp = yield* ActionMcp.client([Read]);
-      const first = yield* mcp.read({ path });
+      const first = textOf(yield* mcp.read({ path }));
 
       assert.isTrue(first.startsWith("1\tline 1\n"));
       assert.include(first, "2000\tline 2000\n");
@@ -57,7 +62,7 @@ describe("read", () => {
         )
       );
 
-      const second = yield* mcp.read({ path, offset: 2001 });
+      const second = textOf(yield* mcp.read({ path, offset: 2001 }));
 
       assert.isTrue(second.startsWith("2001\tline 2001\n"));
       assert.isTrue(second.endsWith("2500\tline 2500"));
@@ -94,6 +99,47 @@ describe("read", () => {
       assert.strictEqual(yield* tagOf({ path: dir }), "NotAFile");
       assert.strictEqual(yield* tagOf({ path: binary.path }), "BinaryFile");
       assert.strictEqual(yield* tagOf({ path, offset: 3 }), "OffsetPastEnd");
+    }).pipe(Effect.provide(served))
+  );
+});
+
+const pngHeader = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+
+describe("read on an image", () => {
+  it.effect(
+    "answers an image by its bytes, whatever its name, and a text file named .png as text",
+    () =>
+      Effect.gen(function* () {
+        const png = new Uint8Array([...pngHeader, 0, 0, 0, 13]);
+        const webp = encoder.encode("RIFF\0\0\0\0WEBPVP8 ");
+        const misnamed = yield* withFile("shot.txt", png);
+        const picture = yield* withFile("chart", webp);
+        const text = yield* withFile("notes.png", encoder.encode("hello\n"));
+        const mcp = yield* ActionMcp.client([Read]);
+
+        assert.deepStrictEqual(yield* mcp.read({ path: misnamed.path }), {
+          data: png,
+          mimeType: "image/png",
+        });
+        assert.deepStrictEqual(yield* mcp.read({ path: picture.path }), {
+          data: webp,
+          mimeType: "image/webp",
+        });
+        assert.strictEqual(yield* mcp.read({ path: text.path }), "1\thello");
+      }).pipe(Effect.provide(served))
+  );
+
+  it.effect("refuses an image over 10 MB and says how to shrink it", () =>
+    Effect.gen(function* () {
+      const big = new Uint8Array(10 * 1024 * 1024 + 1);
+      big.set(pngHeader);
+      const { path } = yield* withFile("big.png", big);
+      const mcp = yield* ActionMcp.client([Read]);
+
+      const error = yield* Effect.flip(mcp.read({ path }));
+
+      assert.strictEqual(error._tag, "ImageTooLarge");
+      assert.include(error.message, "smaller copy");
     }).pipe(Effect.provide(served))
   );
 });
